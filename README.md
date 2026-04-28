@@ -15,7 +15,7 @@ A comprehensive team project planner tool built with Django that provides RESTfu
 - **Simplicity**: Meets the requirement for local file storage without database overhead
 - **Transparency**: Data is human-readable and easily inspectable
 - **Portability**: No database setup required; data files can be backed up easily
-- **Thread-safe operations**: Implemented file locking for concurrent access safety
+- **Thread-safe operations**: Implemented locking for atomic read-modify-write operations
 
 ### Design Patterns
 - **Repository Pattern**: `FileStorage` class abstracts all data persistence operations
@@ -86,6 +86,7 @@ factwise-python/
 - **Response**: `{"id": "<user_id>"}`
 - **Constraints**: 
   - Name must be unique
+  - Name and display_name must be non-empty strings
   - Max 64 characters for name and display_name
 
 #### List Users
@@ -152,7 +153,7 @@ factwise-python/
 
 #### List Boards
 - **Endpoint**: `GET /api/teams/<team_id>/boards/`
-- **Response**: Array of boards for the team
+- **Response**: Array of **OPEN** boards for the team
 
 #### Describe Board
 - **Endpoint**: `GET /api/boards/<board_id>/`
@@ -168,6 +169,7 @@ factwise-python/
 - **Response**: `{"id": "<task_id>"}`
 - **Constraints**: 
   - Can only add to OPEN boards
+  - Assignee user must belong to the board's team
   - Task title must be unique per board
 
 #### Update Task Status
@@ -217,7 +219,7 @@ curl http://localhost:8000/api/boards/<board_id>/export/
 5. **Status Transitions**: Tasks can transition freely between OPEN, IN_PROGRESS, and COMPLETE states
 6. **Board Status**: Boards start as OPEN and can only transition to CLOSED (no reopening)
 7. **File Format**: JSON files use 2-space indentation for readability
-8. **Error Responses**: All errors return JSON with an "error" field and appropriate HTTP status code
+8. **Error Responses**: All errors return JSON with an "error" field and appropriate HTTP status code (400 validation, 404 missing resources, 422 business rule violations)
 9. **CSRF Exemption**: API endpoints are exempt from CSRF protection for easier integration (suitable for API-only usage)
 
 ## Testing
@@ -230,8 +232,9 @@ python manage.py test -v 2
 
 Current automated coverage includes:
 - End-to-end happy path across user, team, board, task, and board closure flows
-- Constraint checks: unique user name, unique board name (within team), 50-user cap, immutable user name
-- Business rules: admin cannot be removed, cannot close board with incomplete tasks, cannot add task to closed board
+- Constraint checks: unique user name, unique board name (within team), 50-user cap, immutable user name, string type/emptiness validation
+- Business rules: admin cannot be removed, cannot close board with incomplete tasks, cannot add task to closed board, assignee must be a team member
+- Board listing semantics: returns only OPEN boards for a team
 - Persistence behavior: JSON files are created and written in the configured db directory
 
 Manual API verification can also be done using:
@@ -255,11 +258,11 @@ Manual API verification can also be done using:
 
 - Runtime is optimized for assignment-scale local usage with straightforward in-memory filtering over JSON records.
 - The design intentionally favors clarity and simplicity over heavy optimization to keep the code easy to reason about.
-- File operations use a process-level lock to avoid concurrent thread write corruption in local execution.
+- File operations use a process-level lock, and write paths are executed atomically within a single lock acquisition.
 
 ## Key Features
 
-- Thread-safe file storage with locking
+- Thread-safe JSON file storage with atomic CRUD writes
 - Comprehensive input validation
 - Clear error messages with HTTP status codes
 - Creative board export with formatted text output

@@ -1,16 +1,14 @@
 """
 Board Manager - Concrete implementation of ProjectBoardBase for managing project boards and tasks.
 """
-import sys
 import os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from datetime import datetime
 from project_board_base import ProjectBoardBase
 from planner.storage import FileStorage
 from planner.serializers import (
     parse_json, format_response, validate_required_fields,
-    validate_string_length, validate_unique, ValidationError, NotFoundError
+    validate_string_length, ValidationError, NotFoundError, BusinessRuleError
 )
 
 
@@ -19,6 +17,18 @@ class BoardManager(ProjectBoardBase):
     
     def __init__(self):
         self.storage = FileStorage()
+
+    def describe_board(self, request: str) -> str:
+        """Describe a specific board by ID."""
+        data = parse_json(request)
+        validate_required_fields(data, ['id'])
+
+        board_id = data['id']
+        board = self.storage.get_by_id('boards', board_id)
+        if not board:
+            raise NotFoundError(f"Board with id {board_id} not found")
+
+        return format_response(board)
     
     def create_board(self, request: str):
         """
@@ -117,12 +127,19 @@ class BoardManager(ProjectBoardBase):
         
         # Can only add task to OPEN board
         if board.get('status') != 'OPEN':
-            raise ValidationError("Can only add task to an OPEN board")
+            raise BusinessRuleError("Can only add task to an OPEN board")
         
         # Verify user exists
         user = self.storage.get_by_id('users', user_id)
         if not user:
             raise NotFoundError(f"User with id {user_id} not found")
+
+        # Ensure assignee belongs to the board's team
+        team = self.storage.get_by_id('teams', board.get('team_id'))
+        if not team:
+            raise NotFoundError(f"Team with id {board.get('team_id')} not found")
+        if user_id not in team.get('members', []):
+            raise BusinessRuleError("Task assignee must be a member of the board's team")
         
         # Check task title uniqueness for this board
         tasks = self.storage.get_all_records('tasks')
@@ -169,7 +186,7 @@ class BoardManager(ProjectBoardBase):
     
     def list_boards(self, request: str) -> str:
         """
-        List all boards for a team.
+        List all OPEN boards for a team.
         """
         data = parse_json(request)
         validate_required_fields(data, ['id'])
@@ -188,7 +205,8 @@ class BoardManager(ProjectBoardBase):
                 'id': board['id'],
                 'name': board['name']
             }
-            for board in boards if board.get('team_id') == team_id
+            for board in boards
+            if board.get('team_id') == team_id and board.get('status') == 'OPEN'
         ]
         
         return format_response(team_boards)

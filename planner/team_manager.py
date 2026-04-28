@@ -1,15 +1,12 @@
 """
 Team Manager - Concrete implementation of TeamBase for managing teams.
 """
-import sys
-import os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from team_base import TeamBase
 from planner.storage import FileStorage
 from planner.serializers import (
     parse_json, format_response, validate_required_fields,
-    validate_string_length, validate_unique, ValidationError, NotFoundError
+    validate_string_length, validate_unique, ValidationError, NotFoundError, BusinessRuleError
 )
 
 
@@ -176,7 +173,7 @@ class TeamManager(TeamBase):
         
         # Cannot remove admin
         if team['admin'] in user_ids:
-            raise ValidationError("Cannot remove the team admin from the team")
+            raise BusinessRuleError("Cannot remove the team admin from the team")
         
         # Remove users from members list
         current_members = set(team.get('members', []))

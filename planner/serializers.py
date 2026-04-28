@@ -40,7 +40,11 @@ def validate_required_fields(data, required_fields):
 
 
 def validate_string_length(value, field_name, max_length):
-    """Validate string length"""
+    """Validate non-empty string type and length"""
+    if not isinstance(value, str):
+        raise ValidationError(f"{field_name} must be a string")
+    if not value.strip():
+        raise ValidationError(f"{field_name} cannot be empty")
     if len(value) > max_length:
         raise ValidationError(f"{field_name} can be max {max_length} characters")
 

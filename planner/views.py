@@ -202,13 +202,8 @@ def list_boards(request, team_id):
 def describe_board(request, board_id):
     """Describe a specific board"""
     try:
-        # Reuse board data from storage
-        from planner.storage import FileStorage
-        storage = FileStorage()
-        board = storage.get_by_id('boards', board_id)
-        if not board:
-            raise NotFoundError(f"Board with id {board_id} not found")
-        return JsonResponse(board, status=200)
+        response = board_manager.describe_board(json.dumps({'id': board_id}))
+        return JsonResponse(json.loads(response), status=200)
     except Exception as e:
         return handle_exception(e)
 

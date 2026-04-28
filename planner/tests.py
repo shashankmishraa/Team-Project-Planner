@@ -4,7 +4,7 @@ import tempfile
 from django.test import TestCase
 
 from planner.board_manager import BoardManager
-from planner.serializers import NotFoundError, ValidationError
+from planner.serializers import BusinessRuleError, NotFoundError, ValidationError
 from planner.storage import FileStorage
 from planner.team_manager import TeamManager
 from planner.user_manager import UserManager
@@ -116,9 +116,41 @@ class PlannerManagersTestCase(TestCase):
         admin_id = self._create_user(name="team-admin", display_name="Team Admin")
         team_id = self._create_team(admin_id=admin_id, name="admin-protect-team")
 
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(BusinessRuleError):
             self.team_manager.remove_users_from_team(
                 json.dumps({"id": team_id, "users": [admin_id]})
+            )
+
+    def test_list_boards_returns_only_open_boards(self):
+        admin_id = self._create_user(name="board-filter-user", display_name="Board Filter User")
+        team_id = self._create_team(admin_id=admin_id, name="board-filter-team")
+        open_board_id = self._create_board(team_id=team_id, name="open-board")
+        closed_board_id = self._create_board(team_id=team_id, name="closed-board")
+
+        self.board_manager.close_board(json.dumps({"id": closed_board_id}))
+
+        response = self.board_manager.list_boards(json.dumps({"id": team_id}))
+        boards = json.loads(response)
+
+        self.assertEqual(len(boards), 1)
+        self.assertEqual(boards[0]["id"], open_board_id)
+
+    def test_task_assignee_must_be_a_team_member(self):
+        admin_id = self._create_user(name="member-admin", display_name="Member Admin")
+        outsider_id = self._create_user(name="outsider", display_name="Outsider")
+        team_id = self._create_team(admin_id=admin_id, name="membership-team")
+        board_id = self._create_board(team_id=team_id, name="membership-board")
+
+        with self.assertRaises(BusinessRuleError):
+            self.board_manager.add_task(
+                json.dumps(
+                    {
+                        "title": "invalid assignee task",
+                        "description": "must fail when assignee is not a member",
+                        "user_id": outsider_id,
+                        "board_id": board_id,
+                    }
+                )
             )
 
     def test_board_name_unique_per_team(self):
@@ -135,7 +167,7 @@ class PlannerManagersTestCase(TestCase):
 
         self.board_manager.close_board(json.dumps({"id": board_id}))
 
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(BusinessRuleError):
             self.board_manager.add_task(
                 json.dumps(
                     {
@@ -174,3 +206,14 @@ class PlannerManagersTestCase(TestCase):
         content = users_file.read_text(encoding="utf-8")
         data = json.loads(content)
         self.assertEqual(len(data), 1)
+
+    def test_empty_string_and_non_string_inputs_are_rejected(self):
+        with self.assertRaises(ValidationError):
+            self.user_manager.create_user(
+                json.dumps({"name": "", "display_name": "Valid Display"})
+            )
+
+        with self.assertRaises(ValidationError):
+            self.user_manager.create_user(
+                json.dumps({"name": 1234, "display_name": "Valid Display"})
+            )

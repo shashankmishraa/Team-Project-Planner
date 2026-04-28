@@ -1,9 +1,6 @@
 """
 User Manager - Concrete implementation of UserBase for managing users.
 """
-import sys
-import os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from user_base import UserBase
 from planner.storage import FileStorage
