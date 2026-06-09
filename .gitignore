@@ -35,8 +35,13 @@ Thumbs.db
 
 # Environment
 .env
+.env.*
 venv/
+.venv/
 env/
+
+# Node
+node_modules/
 
 # Git
 .git/
